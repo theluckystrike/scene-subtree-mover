@@ -221,7 +221,7 @@ describe('saved orders and Pro access', () => {
 
 	it('uses the reference Sponsors config and releases Pro listeners', () => {
 		expect(SPONSORS).toEqual({ clientId: 'Ov23lic5UPGPZqhBlBGg', sponsorLogin: 'theluckystrike', minMonthlyUsd: 5, oneTimeUsd: 15, oneTimeMonths: 0, scope: 'read:user' });
-		expect(PRO_UI.priceText).toContain('$5 a month, or $15 once');
+		expect(PRO_UI.priceText).toContain('$29 once or $9 a month');
 		const state = enablePro(); const listener = vi.fn(); const stop = onProChange(listener);
 		state.set(false); expect(listener).toHaveBeenCalledTimes(1); expect(isPro()).toBe(false);
 		stop(); state.set(true); expect(listener).toHaveBeenCalledTimes(1);
