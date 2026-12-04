@@ -41,6 +41,7 @@ export function readTree(value: unknown): SceneNode[] {
 }
 
 export function writeTree(nodes: SceneNode[]): SceneArray {
+	if (!Array.isArray(nodes)) return [];
 	const result: SceneArray = [];
 	for (const node of nodes) {
 		result.push(node.name);
@@ -50,7 +51,7 @@ export function writeTree(nodes: SceneNode[]): SceneArray {
 }
 
 export function siblingGroup(nodes: SceneNode[], path: number[]): SceneNode[] {
-	if (!path.length || path.some((n) => !Number.isInteger(n) || n < 0)) throw new Error('Select a scene in the preview.');
+	if (!Array.isArray(nodes) || !Array.isArray(path) || !path.length || path.some((n) => !Number.isInteger(n) || n < 0)) throw new Error('Select a scene in the preview.');
 	let group = nodes;
 	for (const index of path.slice(0, -1)) {
 		const child = group[index]?.children;
@@ -72,6 +73,7 @@ export function moveTree(nodes: SceneNode[], move: SceneMove): SceneNode[] {
 }
 
 export function containsPath(ancestor: number[], path: number[]): boolean {
+	if (!Array.isArray(ancestor) || !Array.isArray(path)) return false;
 	return path.length >= ancestor.length && ancestor.every((index, i) => path[i] === index);
 }
 
@@ -94,6 +96,7 @@ export function moveSubtree(nodes: SceneNode[], move: SubtreeMove): SceneNode[] 
 
 /** Explicit destinations outside the source sibling group are refused. */
 export function moveAfter(nodes: SceneNode[], source: number[], destination: number[]): SceneNode[] {
+	if (!Array.isArray(source) || !Array.isArray(destination)) throw new Error('Select a scene in the preview.');
 	if (source.length !== destination.length || source.slice(0, -1).some((n, i) => n !== destination[i])) throw new Error('V1 permits sibling reordering only.');
 	siblingGroup(nodes, source);
 	siblingGroup(nodes, destination);
@@ -134,5 +137,7 @@ export function checkRestore(current: SceneNode[], saved: SceneNode[]): void {
 }
 
 export function treeLines(nodes: SceneNode[], depth = 0): string[] {
-	return nodes.flatMap((node, i) => [`${'  '.repeat(depth)}${i + 1}. ${node.name}`, ...treeLines(node.children ?? [], depth + 1)]);
+	if (!Array.isArray(nodes)) return [];
+	const safeDepth = Number.isFinite(depth) && depth > 0 ? Math.floor(depth) : 0;
+	return nodes.flatMap((node, i) => [`${'  '.repeat(safeDepth)}${i + 1}. ${node.name}`, ...treeLines(node.children ?? [], safeDepth + 1)]);
 }

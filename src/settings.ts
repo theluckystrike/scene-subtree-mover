@@ -1,4 +1,4 @@
-import { PluginSettingTab, type SettingDefinitionItem, type Setting } from 'obsidian';
+import { PluginSettingTab, normalizePath, type SettingDefinitionItem, type Setting } from 'obsidian';
 import { sponsorsSettingItems, proNoticeKind, renderProValueCard } from './license/github-obsidian';
 import { PRO_UI } from './pro';
 import { readTree, type SceneArray } from './tree';
@@ -22,10 +22,15 @@ export function normalizeSettings(value: unknown): SceneSubtreeMoverSettings {
 	for (const item of value.orders as unknown[]) {
 		if (typeof item !== 'object' || item === null) continue;
 		const order = item as Partial<SavedOrder>;
-		if (typeof order.name !== 'string' || !order.name.trim() || order.name.length > 120 || typeof order.indexPath !== 'string' || !order.indexPath || typeof order.savedAt !== 'string') continue;
+		if (typeof order.name !== 'string' || typeof order.indexPath !== 'string' || typeof order.savedAt !== 'string') continue;
+		const cleanName = order.name.trim();
+		const rawPath = order.indexPath.trim();
+		if (!cleanName || cleanName.length > 120 || !rawPath) continue;
+		const cleanPath = normalizePath(rawPath);
+		if (!cleanPath || cleanPath === '/') continue;
 		try {
 			readTree(order.scenes);
-			result.orders.push({ name: order.name, indexPath: order.indexPath, scenes: order.scenes!, savedAt: order.savedAt });
+			result.orders.push({ name: cleanName, indexPath: cleanPath, scenes: order.scenes!, savedAt: order.savedAt });
 		} catch {
 			// Skip invalid saved data. The source index is not changed.
 		}

@@ -32,6 +32,7 @@ export default class SceneSubtreeMoverPlugin extends Plugin {
 	private saveQueue: Promise<void> = Promise.resolve();
 
 	async onload(): Promise<void> {
+		this.stopped = false;
 		// First: "What's new" reads its state before the settings load (packages/hello). It does not wait.
 		setupHello(this, WHATS_NEW);
 		await this.loadSettings();
@@ -63,6 +64,10 @@ export default class SceneSubtreeMoverPlugin extends Plugin {
 	onunload(): void {
 		this.stopped = true;
 		for (const modal of [...this.modals]) modal.close();
+		this.modals.clear();
+		this.busyPaths.clear();
+		this.settingTab = null;
+		this.pro = null;
 		resetPro();
 	}
 
@@ -71,14 +76,17 @@ export default class SceneSubtreeMoverPlugin extends Plugin {
 	}
 
 	async readPreview(file: TFile): Promise<OrderPreview> {
+		if (this.stopped) throw new Error('The plugin was unloaded. Reopen the mover after you enable it.');
 		const path = file.path;
 		const source = await this.app.vault.read(file);
+		if (this.stopped) throw new Error('The plugin was unloaded. Reopen the mover after you enable it.');
 		const { tree } = readIndex(source);
 		if (file.path !== path) throw new Error('Conflict: the index path changed. Reopen the mover.');
 		return { file, path, source, before: tree, after: readTree(writeTree(tree)), proAction: false };
 	}
 
 	async openMover(file: TFile): Promise<void> {
+		if (this.stopped || !file) return;
 		try {
 			const preview = await this.readPreview(file);
 			if (this.stopped) return;
@@ -86,7 +94,7 @@ export default class SceneSubtreeMoverPlugin extends Plugin {
 			this.modals.add(modal);
 			modal.open();
 		} catch (error) {
-			new Notice(error instanceof Error ? error.message : String(error));
+			if (!this.stopped) new Notice(error instanceof Error ? error.message : String(error));
 		}
 	}
 
@@ -150,7 +158,7 @@ export default class SceneSubtreeMoverPlugin extends Plugin {
 		orders.push({ name: clean, indexPath: preview.path, scenes: writeTree(preview.after), savedAt: new Date().toISOString() });
 		await this.saveData({ orders });
 		this.settings = { orders };
-		this.settingTab?.update();
+		if (!this.stopped) this.settingTab?.update();
 	}
 
 	restoreOrder(order: SavedOrder, preview: OrderPreview): SceneNode[] {

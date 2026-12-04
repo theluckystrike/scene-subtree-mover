@@ -3,7 +3,7 @@ import { getFrontMatterInfo } from 'obsidian-test-mocks/obsidian';
 import { resetPro, isPro, PRO_UI, SPONSORS, onProChange } from '../src/pro';
 import { DEFAULT_SETTINGS, normalizeSettings } from '../src/settings';
 import { checkedUpdate, readIndex, replaceScenes } from '../src/index-file';
-import { checkRestore, moveTree, readTree, sceneChoices, treeLines, writeTree } from '../src/tree';
+import { checkRestore, containsPath, moveAfter, moveTree, readTree, sceneChoices, siblingGroup, treeLines, writeTree } from '../src/tree';
 import { enablePro, fixture, sourceFor } from './fixtures';
 
 afterEach(() => { resetPro(); vi.restoreAllMocks(); });
@@ -226,5 +226,52 @@ describe('saved orders and Pro access', () => {
 		state.set(false); expect(listener).toHaveBeenCalledTimes(1); expect(isPro()).toBe(false);
 		stop(); state.set(true); expect(listener).toHaveBeenCalledTimes(1);
 		resetPro(); expect(isPro()).toBe(false);
+	});
+});
+
+describe('defensive edge cases', () => {
+	it('parses and updates UTF-8 BOM index files while preserving BOM and CRLF line endings', () => {
+		const original = '\uFEFF' + sourceFor(['A', ['a1'], 'B'], '\r\n');
+		const parsed = readIndex(original);
+		expect(parsed.longform.scenes).toEqual(['A', ['a1'], 'B']);
+		const updated = replaceScenes(original, readTree(['B', 'A', ['a1']]));
+		expect(updated.startsWith('\uFEFF')).toBe(true);
+		expect(updated).toContain('\r\n');
+		expect(readIndex(updated).longform.scenes).toEqual(['B', 'A', ['a1']]);
+	});
+
+	it('rejects non-string inputs in readIndex and checkedUpdate', () => {
+		expect(() => readIndex(null as unknown as string)).toThrow('Markdown index');
+		expect(() => checkedUpdate(null as unknown as string, '', [])).toThrow('Conflict:');
+	});
+
+	it('guards tree helpers against NaN depth and non-array inputs', () => {
+		const tree = readTree(['A', ['a1'], 'B']);
+		expect(treeLines(tree, Number.NaN)).toEqual(['1. A', '  1. a1', '2. B']);
+		expect(treeLines(tree, -3)).toEqual(['1. A', '  1. a1', '2. B']);
+		expect(treeLines(null as unknown as never)).toEqual([]);
+		expect(writeTree(null as unknown as never)).toEqual([]);
+		expect(containsPath(null as unknown as number[], [0])).toBe(false);
+		expect(() => siblingGroup(tree, null as unknown as number[])).toThrow('Select a scene');
+		expect(() => moveAfter(tree, null as unknown as number[], [0])).toThrow('Select a scene');
+	});
+
+	it('normalizes Windows backslash paths and trims order names in normalizeSettings', () => {
+		const normalized = normalizeSettings({
+			orders: [
+				{ name: '  Draft A  ', indexPath: 'Books\\Novel\\Index.md', savedAt: '2026-12-04T00:00:00Z', scenes: ['A', 'B'] },
+				{ name: 'Blank path', indexPath: '   ', savedAt: '2026-12-04T00:00:00Z', scenes: ['A'] },
+			],
+		});
+		expect(normalized.orders).toEqual([
+			{ name: 'Draft A', indexPath: 'Books/Novel/Index.md', savedAt: '2026-12-04T00:00:00Z', scenes: ['A', 'B'] },
+		]);
+	});
+
+	it('blocks readPreview and clears state after onunload', async () => {
+		const f = fixture();
+		f.plugin.onunload();
+		expect(f.plugin.pro).toBeNull();
+		await expect(f.plugin.readPreview(f.file as never)).rejects.toThrow('unloaded');
 	});
 });

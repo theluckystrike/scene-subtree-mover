@@ -20,8 +20,14 @@ function refuseUnsafeIntegers(data: Record<string, unknown>): void {
 	}
 }
 
+function stripBom(source: string): { bom: string; body: string } {
+	if (typeof source !== 'string') throw new Error('Open a Markdown index with longform.scenes in its frontmatter.');
+	return source.startsWith('\uFEFF') ? { bom: '\uFEFF', body: source.slice(1) } : { bom: '', body: source };
+}
+
 export function readIndex(source: string): { data: Record<string, unknown>; longform: Record<string, unknown>; tree: SceneNode[] } {
-	const info = getFrontMatterInfo(source);
+	const { body } = stripBom(source);
+	const info = getFrontMatterInfo(body);
 	if (!info.exists) throw new Error('Open a Markdown index with longform.scenes in its frontmatter.');
 	const data: unknown = parseYaml(info.frontmatter);
 	if (!record(data) || !record(data.longform) || !Object.prototype.hasOwnProperty.call(data.longform, 'scenes')) throw new Error('This index has no longform.scenes array.');
@@ -31,14 +37,17 @@ export function readIndex(source: string): { data: Record<string, unknown>; long
 
 /** Keep the body and delimiters; only serialize the frontmatter data. */
 export function replaceScenes(source: string, tree: SceneNode[]): string {
-	const info = getFrontMatterInfo(source);
+	const { bom, body } = stripBom(source);
+	const info = getFrontMatterInfo(body);
 	const { data, longform } = readIndex(source);
-	const eol = source.includes('\r\n') ? '\r\n' : '\n';
+	const eol = body.includes('\r\n') ? '\r\n' : '\n';
 	const yaml = stringifyYaml({ ...data, longform: { ...longform, scenes: writeTree(tree) } }).replace(/\r?\n/g, eol).replace(/(?:\r?\n)*$/, eol);
-	return source.slice(0, info.from) + yaml + source.slice(info.to);
+	return bom + body.slice(0, info.from) + yaml + body.slice(info.to);
 }
 
 export function checkedUpdate(current: string, expected: string, tree: SceneNode[]): string {
-	if (current !== expected) throw new Error('Conflict: the index changed after preview. Reopen the mover.');
+	if (typeof current !== 'string' || typeof expected !== 'string' || current !== expected) {
+		throw new Error('Conflict: the index changed after preview. Reopen the mover.');
+	}
 	return replaceScenes(current, tree);
 }
